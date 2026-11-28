@@ -23,6 +23,11 @@ describe("rack presets", () => {
     expect(parseRackPreset(text).devices).toEqual([{ type: "dh1" }]);
   });
 
+  it("skips devices that aren't in the rack yet (the parts and CHAT)", () => {
+    const text = JSON.stringify({ format: "dh-rack", formatVersion: 1, id: "r", name: "R", devices: [{ type: "data" }, { type: "model" }, { type: "chat" }] });
+    expect(parseRackPreset(text).devices).toEqual([]);
+  });
+
   it("refuses files that aren't rack presets", () => {
     expect(() => parseRackPreset(JSON.stringify({ format: "dh-preset" }))).toThrow("not a rack preset");
     expect(() => parseRackPreset(JSON.stringify({ format: "dh-rack", formatVersion: 9 }))).toThrow("format 9");

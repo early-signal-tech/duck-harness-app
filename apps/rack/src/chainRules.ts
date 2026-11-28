@@ -33,7 +33,7 @@ export interface DeviceInfo {
 }
 
 // The parts are general: "parts" isn't a chat signal, so a later device can take them too.
-const PART = { kind: "utility", takes: ["settings", "parts"], gives: "parts", onePerChain: true, planned: true } as const;
+const PART = { kind: "utility", takes: ["settings", "parts"], gives: "parts", onePerChain: true } as const;
 
 export const DEVICES: Record<DeviceType, DeviceInfo> = {
   dh1: { name: "DH-1", tagline: "ANALYTICS AGENT", kind: "instrument", takes: "settings", gives: "runs",
@@ -57,7 +57,7 @@ export const DEVICES: Record<DeviceType, DeviceInfo> = {
   compressor: { ...PART, name: "COMPRESSOR", tagline: "CONTEXT", about: "Turns context editing on, and sets it" },
   // CHAT can go in first, so the + before it can then offer the parts it needs.
   chat: { name: "CHAT", tagline: "ASK YOUR DATA", kind: "utility", takes: ["settings", "parts"], gives: "conversations",
-    onePerChain: true, needs: ["data", "model"], planned: true,
+    onePerChain: true, needs: ["data", "model"],
     about: "Ask your data, then follow up: runs on the parts in front of it" },
 };
 

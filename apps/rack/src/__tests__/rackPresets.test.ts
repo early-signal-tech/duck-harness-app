@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   FACTORY_RACK_PRESETS, parseRackPreset, rackEdited, rackPresetToFile, slotsOf, stepRackPreset, type RackPreset, type RackState,
 } from "../rackPresets";
+import { DEFAULT_PARTS } from "../parts";
 
 const haiku = { name: "Standard rubric", revision: 1, judge_model: "claude-haiku-5-5", judge_effort: "low", tolerance: "±0.5%",
   iteration_budget: 8, instructions: "", waste_for_one: 2 };
 
-const state: RackState = { chain: ["dh1", "autograder"], dh1Preset: "factory-quick", graders: { autograder: haiku } };
+const state: RackState = { chain: ["dh1", "autograder"], dh1Preset: "factory-quick", graders: { autograder: haiku }, parts: DEFAULT_PARTS };
 
 describe("rack presets", () => {
   it("saves the chain, DH-1's preset, and the judge settings, and reads them back", () => {
@@ -23,9 +24,26 @@ describe("rack presets", () => {
     expect(parseRackPreset(text).devices).toEqual([{ type: "dh1" }]);
   });
 
-  it("skips devices that aren't in the rack yet (the parts and CHAT)", () => {
-    const text = JSON.stringify({ format: "dh-rack", formatVersion: 1, id: "r", name: "R", devices: [{ type: "data" }, { type: "model" }, { type: "chat" }] });
-    expect(parseRackPreset(text).devices).toEqual([]);
+  it("saves each part's settings, and reads back only a part's", () => {
+    const parts = { ...DEFAULT_PARTS, model: { ...DEFAULT_PARTS.model, model: "claude-sonnet-5-5", effort: "high" as const } };
+    const chat: RackState = { chain: ["data", "model", "compressor", "chat"], dh1Preset: null, graders: {}, parts };
+    const slots = slotsOf(chat);
+    expect(slots[1]).toEqual({ type: "model", settings: parts.model });
+    expect(slots[3]).toEqual({ type: "chat" });
+    const preset: RackPreset = { id: "r", name: "R", revision: 1, savedAt: "", devices: slots };
+    expect(parseRackPreset(rackPresetToFile(preset))).toEqual(preset);
+    const odd = JSON.stringify({ format: "dh-rack", formatVersion: 1, id: "r", name: "R", devices: [{ type: "chat", settings: { x: 1 } }] });
+    expect(parseRackPreset(odd).devices).toEqual([{ type: "chat" }]);
+  });
+
+  it("counts a part set differently as edited, and leaves what the preset doesn't say", () => {
+    const factory = FACTORY_RACK_PRESETS.find((p) => p.id === "factory-chat")!;
+    expect(factory.name).toBe("Build a chat");
+    const chat: RackState = { chain: ["data", "model", "compressor", "chat"], dh1Preset: null, graders: {}, parts: DEFAULT_PARTS };
+    expect(rackEdited(factory, chat)).toBe(false);
+    expect(rackEdited(factory, { ...chat, parts: { ...DEFAULT_PARTS, compressor: { ...DEFAULT_PARTS.compressor, contextTriggerTokens: 40_000 } } })).toBe(true);
+    const loose: RackPreset = { ...factory, devices: [{ type: "data" }, { type: "model" }, { type: "compressor" }, { type: "chat" }] };
+    expect(rackEdited(loose, { ...chat, parts: { ...DEFAULT_PARTS, data: { ...DEFAULT_PARTS.data, tpchScale: 1 } } })).toBe(false);
   });
 
   it("refuses files that aren't rack presets", () => {
@@ -46,7 +64,7 @@ describe("rack presets", () => {
   it("has a PB-1 preset: PB-1 on its own, with nothing else to save", () => {
     const pb1 = FACTORY_RACK_PRESETS.find((p) => p.id === "factory-pb1");
     expect(pb1?.devices).toEqual([{ type: "pb1" }]);
-    const alone: RackState = { chain: ["pb1"], dh1Preset: null, graders: {} };
+    const alone: RackState = { chain: ["pb1"], dh1Preset: null, graders: {}, parts: DEFAULT_PARTS };
     expect(slotsOf(alone)).toEqual([{ type: "pb1" }]);
     expect(rackEdited(pb1!, alone)).toBe(false);
     expect(parseRackPreset(rackPresetToFile(pb1!)).devices).toEqual([{ type: "pb1" }]);
@@ -56,7 +74,7 @@ describe("rack presets", () => {
     const chat = FACTORY_RACK_PRESETS.find((p) => p.id === "factory-ch1");
     expect(chat?.name).toBe("Ask my data");
     expect(chat?.devices).toEqual([{ type: "ch1", preset: "factory-balanced" }]);
-    const state: RackState = { chain: ["ch1"], dh1Preset: "factory-balanced", graders: {} };
+    const state: RackState = { chain: ["ch1"], dh1Preset: "factory-balanced", graders: {}, parts: DEFAULT_PARTS };
     expect(slotsOf(state)).toEqual([{ type: "ch1", preset: "factory-balanced" }]);
     expect(rackEdited(chat!, state)).toBe(false);
     expect(rackEdited(chat!, { ...state, dh1Preset: "factory-quick" })).toBe(true);

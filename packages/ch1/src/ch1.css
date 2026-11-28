@@ -105,3 +105,5 @@
 
 /* The card */
 .ch1-card-label { font: 700 9px/1 var(--mono); letter-spacing: 0.12em; color: var(--muted); }
+.ch1-card-value { font: 600 12px/1.2 var(--mono); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ch1-card-problem { padding: 6px 8px; border: 1px solid var(--warn); border-radius: 4px; color: var(--warn); font: 500 11px/1.35 var(--sans); }

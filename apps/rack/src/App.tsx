@@ -34,7 +34,7 @@ import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AutoGraderCard } from "./AutoGraderCard";
 import { PartCard } from "./PartCard";
-import { chatSettings, isPart, loadParts, mergePart, runsOn, saveParts, type Parts, type PartType } from "./parts";
+import { chatSettings, dataOf, isPart, loadParts, mergePart, runsOn, saveParts, type Parts, type PartType } from "./parts";
 import {
   chainProblems, choicesAt, compressorBefore, DEFAULT_CHAIN, DEVICES, newInstance, parseChain, type DeviceType, type Instance,
 } from "./chainRules";
@@ -247,6 +247,8 @@ export default function App() {
     // CHAT's data comes from its DATA card: it follows it, and says when it isn't usable.
     followData: hasChat,
     dataProblem: hasChat ? sourceProblem(parts.data) : null,
+    // …and the data menu sets DATA: one control for what CHAT runs on.
+    onSourcePicked: hasChat ? (source) => updatePart("data")(dataOf(source)) : undefined,
   });
 
   // Takes: what this preset has played, from the traces (◂ ▸ in the panel).

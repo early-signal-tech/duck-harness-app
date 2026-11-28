@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatSettings, DEFAULT_PARTS, isPart, mergePart, runsOn } from "../parts";
+import { chatSettings, dataOf, DEFAULT_PARTS, isPart, mergePart, runsOn } from "../parts";
 
 describe("the rack's parts", () => {
   it("takes what fits from saved settings and ignores the rest", () => {
@@ -26,5 +26,13 @@ describe("the rack's parts", () => {
 
   it("knows its parts", () => {
     expect(["data", "model", "compressor", "chat", "dh1"].filter(isPart)).toEqual(["data", "model", "compressor"]);
+  });
+
+  it("sets DATA from a source picked in CHAT's menu", () => {
+    expect(dataOf({ tpch: 1 })).toEqual({ sourceKind: "tpch", tpchScale: 1 });
+    expect(dataOf({ db: "ducklake:ducklake_prod" })).toEqual({ sourceKind: "db", dbPath: "ducklake:ducklake_prod" });
+    expect(dataOf({ db: "agent:traces", schema: null })).toEqual({ sourceKind: "db", dbPath: "agent:traces" });
+    expect(dataOf({ load: ["/d/a.csv"] })).toEqual({ sourceKind: "files", files: ["/d/a.csv"] });
+    expect(dataOf({})).toEqual({});
   });
 });

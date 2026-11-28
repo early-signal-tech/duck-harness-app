@@ -27,6 +27,9 @@ export interface ChatOptions {
   followData?: boolean;
   /** Why the chain's DATA can't be used yet ("Add data files"), or null. */
   dataProblem?: string | null;
+  /** CHAT: the data menu and opening a conversation set the chain's DATA card, so the
+   *  card is always what the next question runs on. */
+  onSourcePicked?: (source: Source) => void;
 }
 
 export interface Conversation {
@@ -140,12 +143,15 @@ export function useChat(engine: ChatEngine | null, options: ChatOptions): ChatMo
       .then(({ maxTurns, turns }) => {
         setMaxTurns(maxTurns);
         const last = turns[turns.length - 1];
+        const source = last?.data_source ?? summary.data_source ?? startSource;
         setCurrent({
           rootRunId: summary.root_run_id,
           title: summary.title,
           turns: turns.map(turnFromTrace),
-          source: last?.data_source ?? summary.data_source ?? startSource,
+          source,
         });
+        // A follow-up runs on this conversation's data: DATA shows it.
+        optionsRef.current.onSourcePicked?.(source);
       })
       .catch((e) => setError(`Couldn't open that conversation: ${message(e)}`))
       .finally(() => setLoading(false));
@@ -166,6 +172,7 @@ export function useChat(engine: ChatEngine | null, options: ChatOptions): ChatMo
     if (busy || !canUse(source, asked, current.source)) return;
     setCurrent((c) => ({ ...c, source }));
     setNotice(null);
+    optionsRef.current.onSourcePicked?.(source);
     if (current.rootRunId === null && asked === 0) setDraftSource(source);
   };
 

@@ -2,6 +2,7 @@
 // settings of its @dh/parts panel. The rack owns them (they're nobody else's), keeps them
 // between launches, and a rack preset can store them. CHAT runs on the ones in front of it.
 
+import type { Source } from "@dh/dh1";
 import {
   DEFAULT_COMPRESSOR, DEFAULT_DATA, DEFAULT_MODEL, MODELS,
   type CompressorSettings, type DataSettings, type ModelSettings,
@@ -81,4 +82,14 @@ export function runsOn(parts: Parts, compressor: boolean): { model: string; comp
     model: `${label} · ${parts.model.effort.toUpperCase()}`,
     compressor: !compressor ? "off · none in chain" : on ? `on · ${Math.round(parts.compressor.contextTriggerTokens / 1000)}K` : "off",
   };
+}
+
+/** DATA's settings for a source picked in CHAT's data menu (or a conversation's own):
+ *  a database or catalog is LINE IN, files are SAMPLER, TPC-H is TEST TONE. What DATA
+ *  doesn't show (another kind's path, files) is left as it was. */
+export function dataOf(source: Source): Partial<DataSettings> {
+  if ("db" in source && typeof source.db === "string") return { sourceKind: "db", dbPath: source.db };
+  if ("load" in source && source.load?.length) return { sourceKind: "files", files: [...source.load] };
+  if ("tpch" in source && source.tpch) return { sourceKind: "tpch", tpchScale: source.tpch };
+  return {};
 }

@@ -285,9 +285,11 @@ export class Harness {
 
   /** Stop the background traces server (the next run starts it again). */
   /** A rack preset's conversations (null: those outside any rack preset), most recently
-   *  active first, and how many questions a conversation can have. */
-  async conversations(rackPreset: string | null, limit = 50): Promise<{ maxTurns: number; conversations: ConversationSummary[] }> {
-    const reply = await this.request({ type: "conversations", rack_preset: rackPreset, limit }, nextId("convos"));
+   *  active first, and how many questions a conversation can have. With `chat`, only the
+   *  conversations that chat started (its runs' labels.chat; CH-1's untagged older ones in
+   *  a rack preset count as its own). */
+  async conversations(rackPreset: string | null, limit = 50, chat?: string): Promise<{ maxTurns: number; conversations: ConversationSummary[] }> {
+    const reply = await this.request({ type: "conversations", rack_preset: rackPreset, limit, ...(chat ? { chat } : {}) }, nextId("convos"));
     if (reply.type !== "conversations") throw new HarnessError(`unexpected reply ${reply.type}`);
     return { maxTurns: reply.max_turns, conversations: reply.conversations };
   }

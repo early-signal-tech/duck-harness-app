@@ -16,6 +16,9 @@ export interface ChatOptions {
   preset?: RunRequest["preset"];
   /** Recorded with each run; the rack adds rack_preset so the conversation lists under it. */
   labels?: RunRequest["labels"];
+  /** Which chat this is ("ch1", "chat"): each run is tagged labels.chat with it, and the
+   *  list shows only this chat's conversations. */
+  chat: string;
   /** The DATA menu. The first is where a new conversation starts. */
   sources: DataChoice[];
 }
@@ -56,7 +59,7 @@ const fresh = (source: Source): Conversation => ({ rootRunId: null, title: null,
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function useChat(engine: ChatEngine | null, options: ChatOptions): ChatModel {
-  const { rackPreset, sources } = options;
+  const { rackPreset, sources, chat } = options;
   const startSource = sources[0]?.source ?? { tpch: 0.1 };
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [maxTurns, setMaxTurns] = useState(DEFAULT_MAX_TURNS);
@@ -74,13 +77,13 @@ export function useChat(engine: ChatEngine | null, options: ChatOptions): ChatMo
 
   const refresh = useCallback(() => {
     if (!engine) return;
-    engine.conversations(rackPreset)
+    engine.conversations(rackPreset, undefined, chat)
       .then(({ maxTurns, conversations }) => {
         setMaxTurns(maxTurns);
         setConversations(conversations);
       })
       .catch((e) => setError(`Couldn't list conversations: ${message(e)}`));
-  }, [engine, rackPreset]);
+  }, [engine, rackPreset, chat]);
 
   // A new rack preset (or engine) is a different list: start over.
   useEffect(() => {
@@ -146,7 +149,7 @@ export function useChat(engine: ChatEngine | null, options: ChatOptions): ChatMo
       source: current.source,
       config,
       ...(preset ? { preset } : {}),
-      ...(labels ? { labels } : {}),
+      labels: { ...labels, chat: optionsRef.current.chat },
       ...(parent ? { parent_run_id: parent } : {}),
     };
     // The draft becomes this conversation; the next new one starts afresh.

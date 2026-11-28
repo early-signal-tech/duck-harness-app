@@ -94,6 +94,21 @@ describe("the fake engine", () => {
     expect((await engine.conversations(null)).conversations).toEqual([]);
   });
 
+  it("lists each chat's own conversations, as the agent does", async () => {
+    const engine = fakeEngine({ runMs: 1 });
+    const ask = (prompt: string, labels: Record<string, string>) => engine.run({ prompt, source: { tpch: 0.1 }, labels }).done;
+    await ask("Old CH-1", { rack_preset: "rack-chat" }); // from before the tag
+    await ask("CH-1", { rack_preset: "rack-chat", chat: "ch1" });
+    await ask("CHAT", { rack_preset: "rack-chat", chat: "chat" });
+    await ask("DH-1 app", {}); // no rack preset, no tag
+    const titles = async (preset: string | null, chat?: string) =>
+      (await engine.conversations(preset, undefined, chat)).conversations.map((c) => c.title).sort();
+    expect(await titles("rack-chat", "ch1")).toEqual(["CH-1", "Old CH-1"]);
+    expect(await titles("rack-chat", "chat")).toEqual(["CHAT"]);
+    expect(await titles(null, "ch1")).toEqual([]);
+    expect(await titles("rack-chat")).toEqual(["CH-1", "CHAT", "Old CH-1"]);
+  });
+
   it("cancels a run on stop", async () => {
     const engine = fakeEngine({ runMs: 1000 });
     const run = engine.run({ prompt: "Slow?", source: { tpch: 0.1 } });

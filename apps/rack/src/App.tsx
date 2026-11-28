@@ -244,6 +244,9 @@ export default function App() {
     labels: runLabels,
     chat: hasChat ? "chat" : "ch1",
     sources: chatSources,
+    // CHAT's data comes from its DATA card: it follows it, and says when it isn't usable.
+    followData: hasChat,
+    dataProblem: hasChat ? sourceProblem(parts.data) : null,
   });
 
   // Takes: what this preset has played, from the traces (◂ ▸ in the panel).

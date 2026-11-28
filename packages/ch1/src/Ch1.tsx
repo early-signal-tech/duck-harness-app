@@ -235,6 +235,7 @@ export function Ch1({ model, sources, onPickFiles, onPickDatabase }: {
         </div>
 
         {model.error && <p className="ch1-error" role="alert">{model.error}</p>}
+        {model.notice && <p className="ch1-notice" role="status">{model.notice}</p>}
 
         <div className="ch1-turns" ref={scroller} aria-live="polite">
           {current.turns.length === 0 ? (

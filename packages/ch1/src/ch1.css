@@ -60,6 +60,7 @@
 .ch1-spacer { flex: 1; }
 .ch1-cost { padding: 4px 6px; border-radius: 4px; background: var(--bar-bg); color: var(--bar-ink); font: 700 11px/1 var(--mono); }
 .ch1-error { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--rule); color: var(--danger); font: 500 12px/1.4 var(--sans); }
+.ch1-notice { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--rule); color: var(--muted); font: 400 12px/1.4 var(--sans); }
 
 .ch1-turns { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; user-select: text; -webkit-user-select: text; }
 .ch1-you { display: flex; flex-direction: column; gap: 6px; }

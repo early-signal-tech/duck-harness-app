@@ -5,7 +5,7 @@
 
 import { IDLE, runReducer, type AgentConfig, type ConversationSummary, type Run, type RunRequest, type RunView, type Source } from "@dh/dh1";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { canUse, DEFAULT_MAX_TURNS, turnFromResult, turnFromTrace, type DataChoice, type Turn } from "./chat";
+import { canUse, DEFAULT_MAX_TURNS, describeData, turnFromResult, turnFromTrace, type DataChoice, type Turn } from "./chat";
 import type { ChatEngine } from "./engine";
 
 export interface ChatOptions {
@@ -21,6 +21,12 @@ export interface ChatOptions {
   chat: string;
   /** The DATA menu. The first is where a new conversation starts. */
   sources: DataChoice[];
+  /** CHAT: the data comes from the chain (its DATA card), so when the first source
+   *  changes, the new conversation follows it, and an open one switches if a follow-up
+   *  can (another database). */
+  followData?: boolean;
+  /** Why the chain's DATA can't be used yet ("Add data files"), or null. */
+  dataProblem?: string | null;
 }
 
 export interface Conversation {
@@ -43,6 +49,8 @@ export interface ChatModel {
   /** Loading the list or a conversation. */
   loading: boolean;
   error: string | null;
+  /** Something worth knowing that isn't an error (DATA changed but this conversation can't follow). */
+  notice: string | null;
   canAsk: boolean;
   /** Why a question can't be asked right now, for the composer. */
   blocked: string | null;
@@ -69,6 +77,7 @@ export function useChat(engine: ChatEngine | null, options: ChatOptions): ChatMo
   const [live, setLive] = useState<RunView | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const runRef = useRef<Run | null>(null);
   // The latest options, for ask(): the card's EFFORT can change between renders.
   const optionsRef = useRef(options);
@@ -93,6 +102,32 @@ export function useChat(engine: ChatEngine | null, options: ChatOptions): ChatMo
     refresh();
   }, [refresh]);
 
+  // CHAT's DATA card changed: the new conversation starts on it, and an open one switches
+  // if a follow-up can (to another database); otherwise say why it stays.
+  const startKey = JSON.stringify(startSource);
+  const lastStart = useRef(startKey);
+  const currentRef = useRef(current);
+  currentRef.current = current;
+  useEffect(() => {
+    if (lastStart.current === startKey) return;
+    lastStart.current = startKey;
+    const { followData, dataProblem } = optionsRef.current;
+    if (!followData || dataProblem) return;
+    const c = currentRef.current;
+    const askedHere = c.turns.filter((t) => t.runId || t.running).length;
+    setDraftSource(null);
+    setNotice(null);
+    if (c.rootRunId === null && askedHere === 0) {
+      setCurrent({ ...c, source: startSource });
+    } else if (canUse(startSource, askedHere, c.source)) {
+      setCurrent({ ...c, source: startSource });
+    } else {
+      setNotice(`DATA is now ${describeData(startSource)}. A follow-up can only switch to another database, so this conversation stays on ${describeData(c.source)}. + NEW CONVERSATION starts on ${describeData(startSource)}.`);
+    }
+    // startSource is what startKey stands for.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startKey]);
+
   // Leaving stops what's running.
   useEffect(() => () => { void runRef.current?.stop(); }, []);
 
@@ -100,6 +135,7 @@ export function useChat(engine: ChatEngine | null, options: ChatOptions): ChatMo
     if (!engine || busy) return;
     setLoading(true);
     setError(null);
+    setNotice(null);
     engine.conversation(summary.last_run_id)
       .then(({ maxTurns, turns }) => {
         setMaxTurns(maxTurns);
@@ -119,6 +155,7 @@ export function useChat(engine: ChatEngine | null, options: ChatOptions): ChatMo
   const startNew = () => {
     if (busy) return;
     setError(null);
+    setNotice(null);
     setCurrent(fresh(draftSource ?? startSource));
   };
 
@@ -128,6 +165,7 @@ export function useChat(engine: ChatEngine | null, options: ChatOptions): ChatMo
   const setSource = (source: Source) => {
     if (busy || !canUse(source, asked, current.source)) return;
     setCurrent((c) => ({ ...c, source }));
+    setNotice(null);
     if (current.rootRunId === null && asked === 0) setDraftSource(source);
   };
 
@@ -136,8 +174,9 @@ export function useChat(engine: ChatEngine | null, options: ChatOptions): ChatMo
     : busy ? null
       : loading ? "Opening the conversation…"
         : full ? `This conversation is full: ${maxTurns} of ${maxTurns} questions.`
-          : null;
-  const canAsk = !!engine && !busy && !loading && !full;
+          : options.followData && options.dataProblem && current.rootRunId === null && asked === 0 ? `DATA: ${options.dataProblem}.`
+            : null;
+  const canAsk = !!engine && !busy && !loading && !full && !(options.followData && options.dataProblem && current.rootRunId === null && asked === 0);
 
   const ask = (text: string) => {
     const prompt = text.trim();
@@ -194,5 +233,5 @@ export function useChat(engine: ChatEngine | null, options: ChatOptions): ChatMo
 
   const costUsd = current.turns.reduce((sum, t) => sum + (t.costUsd ?? 0), 0) + (live?.costUsd ?? 0);
 
-  return { conversations, asked, maxTurns, current, live, busy, loading, error, canAsk, blocked, costUsd, ask, stop, open, startNew, setSource, refresh };
+  return { conversations, asked, maxTurns, current, live, busy, loading, error, notice, canAsk, blocked, costUsd, ask, stop, open, startNew, setSource, refresh };
 }

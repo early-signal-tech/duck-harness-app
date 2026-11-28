@@ -81,8 +81,13 @@ const TITLES: Record<Exclude<Open, "output">, [string, string]> = {
 };
 
 /** Where each kind of device opens in the panel. */
-// CH-1's conversation is the chain's output, so it opens there.
-const OPENS: Record<DeviceType, Open> = { dh1: "dh1", eh1: "eh1", es1: "es1", pb1: "pb1", ch1: "output", autograder: "autograder" };
+// CH-1's and CHAT's conversations are the chain's output, so they open there. The parts
+// (DATA, MODEL, COMPRESSOR) aren't in the rack yet (chainRules: planned); until they get a
+// panel of their own, they open the output too.
+const OPENS: Record<DeviceType, Open> = {
+  dh1: "dh1", eh1: "eh1", es1: "es1", pb1: "pb1", ch1: "output", autograder: "autograder",
+  chat: "output", data: "output", model: "output", compressor: "output",
+};
 
 /** CH-1's DATA menu always offers TPC-H, after DH-1's SOURCE. */
 const TPCH_CHOICES: DataChoice[] = [0.01, 0.1, 1].map((scale) => ({ label: `TPC-H ${scale}`, source: { tpch: scale } }));

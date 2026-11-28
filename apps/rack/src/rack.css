@@ -131,6 +131,18 @@
   border-radius: 10px;
   background: var(--rack-bg, #c9c9c6);
 }
+/* With a system utility in the chain (DATA, MODEL, COMPRESSOR), the row is tall enough
+   for its panel at DH-1's own size (325px, the height of DH-1's panel row). */
+.rack-row.tall { height: 345px; }
+.rack-row { overflow-x: auto; }
+.part-card { border: 0; background: transparent; }
+.part-card.collapsed { border: 1.5px solid var(--edge); background: var(--bar-bg); }
+.part-card .device-strip { border-radius: 8px 0 0 8px; }
+.part-face { display: flex; min-width: 0; }
+.part-face > .panel { height: 100%; box-sizing: border-box; border-radius: 0 8px 8px 0; border-left: 0; }
+/* AGENT in its narrow layout (the one DH-1 uses in a small window), so a chat chain fits a 1680px window. */
+.part-face > .panel.agent { width: 454px; flex: none; }
+
 .rack-slot {
   width: 20px;
   flex: none;

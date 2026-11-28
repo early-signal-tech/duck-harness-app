@@ -1,6 +1,8 @@
 // CH-1's rack card: the strip, DATA / CONVERSATION / HISTORY tiles, and the essentials:
 // the DH-1 preset it plays, EFFORT, and the open conversation's cost. The host owns the
 // preset and EFFORT (they're what a question runs with); the rest comes from useChat.
+// CHAT (the rack's chat that runs on the parts in front of it) uses the same card with
+// `runsOn` in place of the preset and EFFORT: it has no knobs of its own.
 
 import type { Effort } from "@dh/dh1";
 import { DeviceStrip, RackCard, SteppedKnob, Tile, type EngineStatus } from "@dh/ui-kit";
@@ -9,13 +11,19 @@ import type { ChatModel } from "./useChat";
 
 const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
 
-export function Ch1Card({ model, status, preset, effort, onEffort, collapsed, onToggleCollapse, onOpen, cardProps }: {
+export function Ch1Card({ model, status, name = "CH-1", preset, effort, onEffort, runsOn, problem, collapsed, onToggleCollapse, onOpen, cardProps }: {
   model: ChatModel;
   status?: EngineStatus;
-  /** The DH-1 preset CH-1 plays, and stepping through the presets. */
-  preset: { name: string; edited?: boolean; onStep: (delta: number) => void; onOpen?: () => void };
-  effort: Effort;
-  onEffort: (effort: Effort) => void;
+  /** "CH-1", or "CHAT" (a utility). */
+  name?: string;
+  /** CH-1: the DH-1 preset it plays, and stepping through the presets. */
+  preset?: { name: string; edited?: boolean; onStep: (delta: number) => void; onOpen?: () => void };
+  effort?: Effort;
+  onEffort?: (effort: Effort) => void;
+  /** CHAT: what the parts in front of it set. */
+  runsOn?: { model: string; compressor: string };
+  /** Why it can't ask yet (a part is missing). */
+  problem?: string | null;
   collapsed: boolean;
   onToggleCollapse: () => void;
   /** Open CH-1's panel. */
@@ -29,13 +37,23 @@ export function Ch1Card({ model, status, preset, effort, onEffort, collapsed, on
       className="ch1-card"
       collapsed={collapsed}
       {...cardProps}
-      strip={<DeviceStrip name="CH-1" status={status} collapsed={collapsed} onToggleCollapse={onToggleCollapse} onOpen={onOpen} live={model.busy} />}
+      strip={<DeviceStrip name={name} status={status} collapsed={collapsed} onToggleCollapse={onToggleCollapse} onOpen={onOpen} live={model.busy}
+        kind={runsOn ? "utility" : "instrument"} />}
       tiles={<>
         <Tile label="DATA" value={describeData(current.source)} onClick={onOpen} title="The data the next question runs on" />
         <Tile label="CONVERSATION" value={conversation} onClick={onOpen} title="Questions asked in the open conversation" />
         <Tile label="HISTORY" value={`${model.conversations.length} saved`} onClick={onOpen} title="Conversations in this rack preset, from the traces" />
       </>}
     >
+      {runsOn ? (
+        <>
+          <span className="ch1-card-label">RUNS ON</span>
+          <span className="ch1-card-value" title="Set by MODEL, in front of CHAT">{runsOn.model}</span>
+          <span className="ch1-card-label">COMPRESSOR</span>
+          <span className="ch1-card-value" title="Set by COMPRESSOR, when it's in front of CHAT">{runsOn.compressor}</span>
+          {problem && <span className="ch1-card-problem" role="status">{problem}</span>}
+        </>
+      ) : preset && effort && onEffort && <>
       <span className="ch1-card-label">PLAYS DH-1 PRESET</span>
       <div className="card-preset">
         <button className="card-step" aria-label="Previous preset" onClick={() => preset.onStep(-1)}>‹</button>
@@ -56,6 +74,7 @@ export function Ch1Card({ model, status, preset, effort, onEffort, collapsed, on
           onChange={(i) => onEffort(EFFORTS[i])}
         />
       </div>
+      </>}
       <div className="card-meter">
         <span className="card-cost" title="The open conversation's estimated cost">{money(model.costUsd)}</span>
       </div>

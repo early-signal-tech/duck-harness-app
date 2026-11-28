@@ -109,13 +109,13 @@ export function saveSettings(settings: FaceSettings): void {
 }
 
 /** Why the current settings can't run yet, or null if they can. */
-export function sourceProblem(settings: FaceSettings): string | null {
+export function sourceProblem(settings: DataSettings): string | null {
   if (settings.sourceKind === "db" && !settings.dbPath.trim()) return "Choose a database file or paste a path";
   if (settings.sourceKind === "files" && settings.files.length === 0) return "Add data files";
   return null;
 }
 
-export function sourceOf(settings: FaceSettings): Source {
+export function sourceOf(settings: DataSettings): Source {
   switch (settings.sourceKind) {
     case "tpch":
       return { tpch: settings.tpchScale };
@@ -126,7 +126,7 @@ export function sourceOf(settings: FaceSettings): Source {
   }
 }
 
-export function configOf(settings: FaceSettings): AgentConfig {
+export function configOf(settings: ModelSettings & CompressorSettings): AgentConfig {
   const config: Record<string, unknown> = {};
   for (const key of AGENT_KEYS) config[AGENT_FIELDS[key]] = settings[key];
   return config as AgentConfig;

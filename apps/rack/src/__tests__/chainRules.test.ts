@@ -13,9 +13,9 @@ const comp: Instance = { id: "i", type: "compressor" };
 const chat: Instance = { id: "j", type: "chat" };
 
 describe("chain rules", () => {
-  it("offers an instrument first in an empty chain, and nothing that needs runs", () => {
+  it("offers an instrument, a part, or CHAT first in an empty chain, and nothing that needs runs", () => {
     const fits = choicesAt([], 0).filter((c) => !c.problem).map((c) => c.type);
-    expect(fits).toEqual(["dh1", "eh1", "es1", "pb1", "ch1"]);
+    expect(fits).toEqual(["dh1", "eh1", "es1", "pb1", "ch1", "data", "model", "compressor", "chat"]);
     expect(cannotInsert([], 0, "autograder")).toContain("needs runs coming in");
   });
 
@@ -73,11 +73,10 @@ describe("chain rules", () => {
 });
 
 describe("the system utilities and CHAT", () => {
-  it("aren't in the rack yet: the + menu and saved chains leave them out", () => {
-    expect(DEVICE_TYPES).not.toContain("data");
-    expect(DEVICE_TYPES).not.toContain("chat");
-    expect(choicesAt([], 0).map((c) => c.type)).not.toContain("model");
-    expect(parseChain([{ id: "g", type: "data" }, { id: "a", type: "dh1" }])).toEqual([dh1]);
+  it("are in the rack: the + menu offers them and a saved chain keeps them", () => {
+    expect(DEVICE_TYPES).toEqual(expect.arrayContaining(["data", "model", "compressor", "chat"]));
+    expect(choicesAt([data, model], 2).filter((c) => !c.problem).map((c) => c.type)).toEqual(["compressor", "chat"]);
+    expect(parseChain([{ id: "g", type: "data" }, { id: "j", type: "chat" }])).toEqual([data, chat]);
   });
 
   it("builds a chat chain: the parts in any order, then CHAT", () => {

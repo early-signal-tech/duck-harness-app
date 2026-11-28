@@ -25,6 +25,7 @@ import { Eh1Card, Eh1Face, FOLLOW_IDLE, useEh1, useEngine as useEh1Engine, type 
 import { Es1, Es1Card, useEngine as useEs1Engine, type Es1Summary } from "@dh/es1";
 import { Pb1, Pb1Card, useBridge as usePb1Engine, type Pb1Summary, type QueryCatalog } from "@dh/pb1";
 import { describeSource, questionSetToFile } from "@dh/formats";
+import { AgentPanel, CompressorPanel, NO_READING, SourcePanel } from "@dh/parts";
 import {
   engineProblems, Menu, MenuDivider, MenuItem, SettingsMenu, tauriTransport, useAppearance, type SecretsControls, type TracesControls,
 } from "@dh/ui-kit";
@@ -32,8 +33,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AutoGraderCard } from "./AutoGraderCard";
+import { PartCard } from "./PartCard";
+import { chatSettings, isPart, loadParts, mergePart, runsOn, saveParts, type Parts, type PartType } from "./parts";
 import {
-  chainProblems, choicesAt, DEFAULT_CHAIN, DEVICES, newInstance, parseChain, type DeviceType, type Instance,
+  chainProblems, choicesAt, compressorBefore, DEFAULT_CHAIN, DEVICES, newInstance, parseChain, type DeviceType, type Instance,
 } from "./chainRules";
 import { combinedStatus, loadLayout, saveLayout, toggleCollapsed, type Open } from "./rackLayout";
 import { RackPresetBar } from "./RackPresetBar";
@@ -141,6 +144,17 @@ export default function App() {
   }, [hasEs1]);
   const hasPb1 = !!find("pb1") && !problems.has(find("pb1")!.id);
   const hasCh1 = !!find("ch1") && !problems.has(find("ch1")!.id);
+  // CHAT: a chat that runs on the system utilities (parts) in front of it.
+  const chatInstance = find("chat");
+  const hasChat = !!chatInstance && !problems.has(chatInstance.id);
+  const withCompressor = !!chatInstance && compressorBefore(chain, chatInstance.id);
+  /** A chat is in the chain (CH-1 or CHAT; there's never both), so the panel is a conversation. */
+  const isChat = hasCh1 || hasChat;
+  // The parts' settings: the rack's own, kept between launches.
+  const [parts, setParts] = useState(loadParts);
+  useEffect(() => saveParts(parts), [parts]);
+  const updatePart = <K extends PartType>(type: K) => (patch: Partial<Parts[K]>) =>
+    setParts((p) => ({ ...p, [type]: { ...p[type], ...patch } }));
   // What PB-1's panel reports, for its card and the output area.
   const [pb1Summary, setPb1Summary] = useState<Pb1Summary | null>(null);
   useEffect(() => {
@@ -168,7 +182,8 @@ export default function App() {
       ...(chain.some((i) => i.type === "autograder") ? { autograder: inner.grader } : {}),
       ...(chain.some((i) => i.type === "eh1") ? { eh1: eh1.grader } : {}),
     },
-  }), [chain, dh1.settings.presetId, inner.grader, eh1.grader]);
+    parts,
+  }), [chain, dh1.settings.presetId, inner.grader, eh1.grader, parts]);
   const [loadNotice, setLoadNotice] = useState<string | null>(null);
   const loadRackPreset = (preset: RackPreset) => {
     setLoadNotice(null);
@@ -184,6 +199,8 @@ export default function App() {
       }
       if (slot.type === "autograder" && slot.grader) inner.setGrader({ ...inner.grader, ...slot.grader });
       if (slot.type === "eh1" && slot.grader) eh1.setGrader({ ...eh1.grader, ...slot.grader });
+      const type = slot.type;
+      if (isPart(type) && slot.settings) setParts((p) => ({ ...p, [type]: mergePart(p[type], slot.settings) }));
     }
   };
   const rackPresets = useRackPresets(rackState, loadRackPreset);
@@ -193,19 +210,22 @@ export default function App() {
     setRunLabels(presetId ? { rack_preset: presetId, rack_edited: presetEdited } : {});
   }, [presetId, presetEdited]);
 
-  // CH-1 plays DH-1's current preset (with the card's EFFORT) on DH-1's engine. Its DATA
-  // menu offers DH-1's SOURCE, the agent's own traces, each saved DuckLake catalog, then TPC-H.
-  const dh1Source = sourceProblem(dh1.settings) ? null : sourceOf(dh1.settings);
+  // CH-1 plays DH-1's current preset (with the card's EFFORT) on DH-1's engine; CHAT runs
+  // on the parts in front of it, on the same engine. The DATA menu offers DH-1's SOURCE
+  // (CHAT: the DATA part's), the agent's own traces, each saved DuckLake catalog, then TPC-H.
+  const dh1Source = hasChat
+    ? (sourceProblem(parts.data) ? null : sourceOf(parts.data))
+    : (sourceProblem(dh1.settings) ? null : sourceOf(dh1.settings));
   const tracesSource = dh1Engine.hello?.traces_source ?? null;
   const [lakes, setLakes] = useState<string[]>([]);
   useEffect(() => {
-    if (!hasCh1 || !dh1Engine.harness) return;
+    if (!isChat || !dh1Engine.harness) return;
     let stale = false;
     dh1Engine.harness.secrets()
       .then((list) => { if (!stale) setLakes(list.filter((s) => s.type === "ducklake").map((s) => s.name)); })
       .catch(() => {});
     return () => { stale = true; };
-  }, [hasCh1, dh1Engine.harness]);
+  }, [isChat, dh1Engine.harness]);
   const chatSources = useMemo<DataChoice[]>(() => {
     const all: DataChoice[] = [
       ...(dh1Source ? [{ label: describeData(dh1Source), source: dh1Source }] : []),
@@ -217,12 +237,12 @@ export default function App() {
     return all.filter((c, i) => all.findIndex((d) => JSON.stringify(d.source) === JSON.stringify(c.source)) === i);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(dh1Source), tracesSource, lakes]);
-  const chat = useChat(hasCh1 ? dh1Engine.harness : null, {
+  const chat = useChat(isChat ? dh1Engine.harness : null, {
     rackPreset: presetId,
-    config: configOf(dh1.settings),
-    preset: presetRef(dh1.settings, dh1.presets.all),
+    config: hasChat ? configOf(chatSettings(parts, withCompressor)) : configOf(dh1.settings),
+    preset: hasChat ? undefined : presetRef(dh1.settings, dh1.presets.all),
     labels: runLabels,
-    chat: "ch1",
+    chat: hasChat ? "chat" : "ch1",
     sources: chatSources,
   });
 
@@ -297,8 +317,9 @@ export default function App() {
     if (instance.type === "eh1") return !!eh1.grading;
     if (instance.type === "es1") return !!es1Summary?.busy;
     if (instance.type === "pb1") return !!pb1Summary?.busy;
-    if (instance.type === "ch1") return chat.busy;
-    return graderOn && follow.active;
+    if (instance.type === "ch1" || instance.type === "chat") return chat.busy;
+    if (instance.type === "autograder") return graderOn && follow.active;
+    return false;
   };
 
   const remove = useCallback(async (instance: Instance) => {
@@ -317,7 +338,7 @@ export default function App() {
         dh1.setlist.stop();
       }
       if (instance.type === "eh1") eh1.stopGrading();
-      if (instance.type === "ch1") chat.stop();
+      if (instance.type === "ch1" || instance.type === "chat") chat.stop();
     }
     if (instance.type === "autograder") setGraderOn(false);
     setChain((c) => c.filter((i) => i.id !== instance.id));
@@ -445,6 +466,34 @@ export default function App() {
         );
       case "pb1":
         return <Pb1Card summary={pb1Summary} status={pb1Engine.status} collapsed={collapsed} onToggleCollapse={collapse(instance.id)} onOpen={() => open("pb1")} cardProps={props} />;
+      case "chat":
+        return (
+          <Ch1Card name="CHAT" model={chat} status={dh1Engine.status} collapsed={collapsed} onToggleCollapse={collapse(instance.id)}
+            onOpen={() => open("output")} runsOn={runsOn(parts, withCompressor)} problem={problems.get(instance.id) ?? null} cardProps={props} />
+        );
+      case "data":
+        return (
+          <PartCard name="DATA" collapsed={collapsed} onToggleCollapse={collapse(instance.id)} cardProps={props}>
+            <SourcePanel settings={parts.data} update={updatePart("data")}
+              addFiles={(paths) => updatePart("data")({ files: [...new Set([...parts.data.files, ...paths])] })} />
+          </PartCard>
+        );
+      case "model":
+        return (
+          <PartCard name="MODEL" collapsed={collapsed} onToggleCollapse={collapse(instance.id)} cardProps={props}>
+            <AgentPanel settings={parts.model} update={updatePart("model")} hello={dh1Engine.hello}
+              priced={dh1Engine.hello ? dh1Engine.hello.priced_models.includes(parts.model.model) : true} />
+          </PartCard>
+        );
+      case "compressor":
+        return (
+          <PartCard name="COMPRESSOR" collapsed={collapsed} onToggleCollapse={collapse(instance.id)} cardProps={props}>
+            {/* Its meters read CHAT's question while it runs. */}
+            <CompressorPanel settings={parts.compressor} update={updatePart("compressor")}
+              view={hasChat && chat.live ? chat.live : NO_READING}
+              tools={dh1Engine.hello?.tools ?? ["list_tables", "describe_table", "sample_rows", "query_database"]} />
+          </PartCard>
+        );
       case "autograder":
         return (
           <AutoGraderCard on={graderOn} onToggle={() => setGraderOn(!graderOn)} status={follow} inner={inner}
@@ -487,9 +536,9 @@ export default function App() {
         onPlay={play}
         onEditSetlist={() => openDh1(undefined, true)}
         settings={<SettingsMenu engine={settingsEngine} traces={traces} secrets={secrets} appearance={appearance} onAppearance={setAppearance} />}
-        chat={hasCh1 ? { busy: chat.busy, onNew: () => { open("output"); chat.startNew(); }, onStop: chat.stop } : undefined}
+        chat={isChat || chatInstance ? { busy: chat.busy, onNew: () => { open("output"); chat.startNew(); }, onStop: chat.stop } : undefined}
         lights={[
-          { label: "DH-1", status: dh1Engine.status, error: dh1Engine.error, used: chain.some((i) => i.type === "dh1" || i.type === "ch1") },
+          { label: "DH-1", status: dh1Engine.status, error: dh1Engine.error, used: chain.some((i) => i.type === "dh1" || i.type === "ch1" || i.type === "chat") },
           { label: "EH-1", status: eh1Engine.status, error: eh1Engine.error, used: chain.some((i) => i.type === "eh1" || i.type === "autograder") },
           { label: "ES-1", status: es1Engine.status, error: es1Engine.error, used: chain.some((i) => i.type === "es1") },
           { label: "PB-1", status: pb1Engine.status, error: pb1Engine.error, used: chain.some((i) => i.type === "pb1") },
@@ -500,9 +549,9 @@ export default function App() {
       ))}
       {loadNotice && <p className="rack-problem notice" role="status">{loadNotice}</p>}
 
-      <section className={`rack-panel${shown === "output" ? (hasCh1 ? " output chat" : " output") : " editor"}`}
-        aria-label={shown === "output" ? (hasCh1 ? "CH-1 conversation" : "Output") : `${TITLES[shown][0]} editor`}>
-        {shown === "output" && hasCh1 ? (
+      <section className={`rack-panel${shown === "output" ? (isChat ? " output chat" : " output") : " editor"}`}
+        aria-label={shown === "output" ? (isChat ? `${hasChat ? "CHAT" : "CH-1"} conversation` : "Output") : `${TITLES[shown][0]} editor`}>
+        {shown === "output" && isChat ? (
           <Ch1 model={chat} sources={chatSources} onPickFiles={pickDataFiles} onPickDatabase={pickDatabaseFile} />
         ) : shown === "output" ? (
           <>
@@ -547,6 +596,10 @@ export default function App() {
                     </p>
                   )}
                 </div>
+              ) : chatInstance ? (
+                <div className="output-empty"><p>{problems.get(chatInstance.id) ?? "CHAT is starting."} Add what it needs with the + before CHAT.</p></div>
+              ) : chain.some((i) => isPart(i.type)) ? (
+                <div className="output-empty"><p>These parts set up a chat: add CHAT after them with +.</p></div>
               ) : (
                 <div className="output-empty"><p>The chain is empty: add an instrument with + below.</p></div>
               )}
@@ -615,7 +668,7 @@ export default function App() {
           )}
         </div>
         {!layout.rackCollapsed && (
-          <div className="rack-row" onMouseDown={(e) => {
+          <div className={`rack-row${chain.some((i) => isPart(i.type) && !layout.collapsed.includes(i.id)) ? " tall" : ""}`} onMouseDown={(e) => {
             if (e.target === e.currentTarget) setSelected(null);
           }}>
             {slot(0)}

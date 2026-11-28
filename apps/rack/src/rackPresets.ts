@@ -3,8 +3,9 @@
 // host's preset commands, device "rack"), so the CLI can read them too.
 //
 // A preset holds the chain in order, and for each device what to set it to: DH-1's preset
-// (by its id: DH-1's presets are their own files), and the judge settings of an EH-1 (on
-// its own, or the one inside AUTO GRADER). Nothing derived is stored: a preset's display
+// (by its id: DH-1's presets are their own files), the judge settings of an EH-1 (on
+// its own, or the one inside AUTO GRADER), and a system utility's settings (DATA, MODEL,
+// COMPRESSOR: the settings of its panel). Nothing derived is stored: a preset's display
 // name is the name you gave it, and "edited" is worked out by comparing.
 //
 //   {"format": "dh-rack", "formatVersion": 1, "id": "rack-…", "name": "Nightly TPC-H",
@@ -14,6 +15,7 @@
 
 import type { GraderSettings } from "@dh/eh1";
 import { DEVICE_TYPES, type DeviceType } from "./chainRules";
+import { DEFAULT_PARTS, isPart, type Parts } from "./parts";
 
 export const FORMAT = "dh-rack";
 export const FORMAT_VERSION = 1;
@@ -24,6 +26,8 @@ export interface RackSlot {
   preset?: string;
   /** EH-1 or AUTO GRADER's EH-1: its judge settings. Left out: it keeps what it has. */
   grader?: Partial<GraderSettings>;
+  /** DATA, MODEL or COMPRESSOR: its settings. Left out: it keeps what it has. */
+  settings?: Record<string, unknown>;
 }
 
 export interface RackPreset {
@@ -57,6 +61,15 @@ export const FACTORY_RACK_PRESETS: RackPreset[] = [
     devices: [{ type: "ch1", preset: "factory-balanced" }],
   },
   {
+    id: "factory-chat", name: "Build a chat", revision: 1, savedAt: "2026-11-28T00:00:00Z", factory: true,
+    devices: [
+      { type: "data", settings: { ...DEFAULT_PARTS.data } },
+      { type: "model", settings: { ...DEFAULT_PARTS.model } },
+      { type: "compressor", settings: { ...DEFAULT_PARTS.compressor } },
+      { type: "chat" },
+    ],
+  },
+  {
     id: "factory-pb1", name: "PB-1", revision: 1, savedAt: "2026-11-22T00:00:00Z", factory: true,
     devices: [{ type: "pb1" }],
   },
@@ -82,6 +95,7 @@ export function parseRackPreset(text: string): RackPreset {
       type: d.type,
       ...(typeof d.preset === "string" ? { preset: d.preset } : {}),
       ...(d.grader && typeof d.grader === "object" ? { grader: d.grader } : {}),
+      ...(isPart(d.type) && d.settings && typeof d.settings === "object" ? { settings: d.settings } : {}),
     }));
   return {
     id: data.id,
@@ -103,12 +117,17 @@ export interface RackState {
   dh1Preset: string | null;
   /** The judge settings of each EH-1 in the chain. */
   graders: Partial<Record<"eh1" | "autograder", GraderSettings>>;
+  /** The system utilities' settings. */
+  parts: Parts;
 }
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The rack's state as preset slots, for saving. */
 export function slotsOf(state: RackState): RackSlot[] {
   return state.chain.map((type) => {
     if (type === "dh1" || type === "ch1") return state.dh1Preset ? { type, preset: state.dh1Preset } : { type };
+    if (isPart(type)) return { type, settings: { ...state.parts[type] } };
     if (type !== "eh1" && type !== "autograder") return { type };
     const grader = state.graders[type];
     return grader ? { type, grader: { ...grader } } : { type };
@@ -116,12 +135,16 @@ export function slotsOf(state: RackState): RackSlot[] {
 }
 
 /** Whether the rack has moved away from `preset`: a different chain, another DH-1 preset,
- *  or other judge settings. What the preset leaves out doesn't count. */
+ *  other judge settings, or a part set differently. What the preset leaves out doesn't count. */
 export function rackEdited(preset: RackPreset, state: RackState): boolean {
   if (preset.devices.length !== state.chain.length) return true;
   return preset.devices.some((slot, i) => {
     if (slot.type !== state.chain[i]) return true;
     if (slot.type === "dh1" || slot.type === "ch1") return slot.preset !== undefined && slot.preset !== state.dh1Preset;
+    if (isPart(slot.type)) {
+      const now = state.parts[slot.type] as unknown as Record<string, unknown>;
+      return Object.entries(slot.settings ?? {}).some(([key, value]) => key in now && !same(now[key], value));
+    }
     if (slot.type !== "eh1" && slot.type !== "autograder") return false;
     const grader = state.graders[slot.type];
     if (!slot.grader || !grader) return false;

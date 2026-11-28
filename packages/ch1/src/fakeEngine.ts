@@ -9,6 +9,8 @@ const MAX_TURNS = 3;
 
 interface FakeRun extends ConversationTurn {
   rackPreset: string | null;
+  /** labels.chat: which chat asked it (null: untagged). */
+  chat: string | null;
   ended_at: string;
 }
 
@@ -29,6 +31,7 @@ export function fakeEngine({ seed = false, runMs = 1600 }: FakeOptions = {}): Ch
     const run: FakeRun = {
       run_id: `fake-${++n}`, parent_run_id: parent, prompt, answer, status: "completed", error: null, iterations: 3,
       queries: 2, duration_ms: 4200, cost_usd: cost, started_at: at, ended_at: at, data_source: source, rackPreset,
+      chat: "ch1", // the examples are CH-1's
     };
     runs.push(run);
     return run;
@@ -54,8 +57,11 @@ export function fakeEngine({ seed = false, runMs = 1600 }: FakeOptions = {}): Ch
 
   return {
     runs,
-    async conversations(rackPreset) {
-      const roots = runs.filter((r) => !r.parent_run_id && r.rackPreset === rackPreset);
+    async conversations(rackPreset, _limit, chat) {
+      // As the agent lists them (conversations.py): a chat's own, and for CH-1 in a rack
+      // preset, untagged ones from before the tag.
+      const mine = (r: FakeRun) => !chat || r.chat === chat || (chat === "ch1" && rackPreset !== null && r.chat === null);
+      const roots = runs.filter((r) => !r.parent_run_id && r.rackPreset === rackPreset && mine(r));
       const conversations: ConversationSummary[] = roots.map((root) => {
         const mine = runs.filter((r) => rootOf(r).run_id === root.run_id);
         const last = mine.reduce((a, b) => (b.ended_at > a.ended_at ? b : a));
@@ -69,7 +75,7 @@ export function fakeEngine({ seed = false, runMs = 1600 }: FakeOptions = {}): Ch
       return { maxTurns: MAX_TURNS, conversations };
     },
     async conversation(runId) {
-      return { maxTurns: MAX_TURNS, turns: chainOf(runId).map(({ rackPreset: _p, ended_at: _e, ...turn }) => turn) };
+      return { maxTurns: MAX_TURNS, turns: chainOf(runId).map(({ rackPreset: _p, chat: _c, ended_at: _e, ...turn }) => turn) };
     },
     run(request: RunRequest, onEvent?: (event: AgentEvent) => void) {
       const id = `req-${++n}`;
@@ -105,6 +111,7 @@ export function fakeEngine({ seed = false, runMs = 1600 }: FakeOptions = {}): Ch
             run_id: runId, parent_run_id: request.parent_run_id ?? null, prompt: request.prompt, answer: answer || null, status,
             error: null, iterations: 2, queries: 2, duration_ms: runMs, cost_usd: 0.0011, started_at: at, ended_at: at,
             data_source: request.source, rackPreset: (request.labels?.rack_preset as string | undefined) ?? null,
+            chat: (request.labels?.chat as string | undefined) ?? null,
           });
           onEvent?.({ event: "run_end", ...result });
           resolve(result);

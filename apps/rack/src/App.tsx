@@ -222,6 +222,7 @@ export default function App() {
     config: configOf(dh1.settings),
     preset: presetRef(dh1.settings, dh1.presets.all),
     labels: runLabels,
+    chat: "ch1",
     sources: chatSources,
   });
 

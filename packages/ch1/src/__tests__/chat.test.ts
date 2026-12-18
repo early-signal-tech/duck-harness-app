@@ -78,19 +78,22 @@ describe("turns", () => {
 });
 
 describe("the fake engine", () => {
-  it("chains follow-ups into one conversation, newest activity first, and stops at 3", async () => {
+  it("chains follow-ups into one conversation, newest activity first, and stops at 10", async () => {
     const engine = fakeEngine({ runMs: 5 });
     const labels = { rack_preset: "rack-chat" };
     const first = await engine.run({ prompt: "Top 3?", source: { tpch: 0.1 }, labels }).done;
     const second = await engine.run({ prompt: "And 1996?", source: { tpch: 0.1 }, labels, parent_run_id: first.run_id }).done;
     const { maxTurns, conversations } = await engine.conversations("rack-chat");
-    expect(maxTurns).toBe(3);
+    expect(maxTurns).toBe(10);
     expect(conversations).toHaveLength(1);
     expect(conversations[0]).toMatchObject({ root_run_id: first.run_id, last_run_id: second.run_id, turns: 2, title: "Top 3?" });
     const { turns } = await engine.conversation(second.run_id);
     expect(turns.map((t) => t.prompt)).toEqual(["Top 3?", "And 1996?"]);
-    const third = await engine.run({ prompt: "Suppliers?", source: { tpch: 0.1 }, labels, parent_run_id: second.run_id }).done;
-    await expect(engine.run({ prompt: "More?", source: { tpch: 0.1 }, labels, parent_run_id: third.run_id }).done).rejects.toThrow(/3 questions/);
+    let last = second;
+    for (let n = 3; n <= 10; n++) {
+      last = await engine.run({ prompt: `Q${n}?`, source: { tpch: 0.1 }, labels, parent_run_id: last.run_id }).done;
+    }
+    await expect(engine.run({ prompt: "More?", source: { tpch: 0.1 }, labels, parent_run_id: last.run_id }).done).rejects.toThrow(/10 questions/);
     expect((await engine.conversations(null)).conversations).toEqual([]);
   });
 

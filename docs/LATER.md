@@ -268,7 +268,7 @@ canvas, board 21.
   a DH-1 preset (board 22). It's an instrument, not a utility: it makes runs from what
   you type, so it can't sit in DH-1's chain.
 - The engine already supports follow-ups (agent PR #25): a run request with
-  `parent_run_id` gets the earlier turns as context, up to 3 questions per conversation.
+  `parent_run_id` gets the earlier turns as context, up to 10 questions per conversation.
 - Waiting for: nothing. Come back to this only if CH-1 doesn't work out.
 
 ## Sharing DH-1: a one-line install

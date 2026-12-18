@@ -5,7 +5,7 @@
 import type { AgentEvent, AgentResult, ConversationSummary, ConversationTurn, RunRequest, Source } from "@dh/dh1";
 import type { ChatEngine } from "./engine";
 
-const MAX_TURNS = 3;
+const MAX_TURNS = 10;
 
 interface FakeRun extends ConversationTurn {
   rackPreset: string | null;

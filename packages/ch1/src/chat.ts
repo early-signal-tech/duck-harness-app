@@ -9,7 +9,7 @@ import { describeSource, type SourceSpec } from "@dh/formats";
 import { isAnswer, type AgentResult, type Answer, type ConversationTurn, type RunView, type Source } from "@dh/dh1";
 
 /** What the engine allows until it says otherwise. */
-export const DEFAULT_MAX_TURNS = 3;
+export const DEFAULT_MAX_TURNS = 10;
 
 /** One choice in the DATA menu. */
 export interface DataChoice {
